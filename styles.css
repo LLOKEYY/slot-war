@@ -997,13 +997,15 @@ button {
 @media (max-width: 900px) {
   :root {
     --gap: 4px;
-    --reel-w: calc((100vw - 22px) / 5);
-    --cell: calc((100vw - 22px) / 5);
+    --reel-w: calc((100vw - 56px) / 5);
+    --cell: calc((100vw - 56px) / 5);
   }
 
   html, body {
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
+    max-width: 100%;
+    overflow-x: hidden;
   }
 
   #stage {
@@ -1012,13 +1014,16 @@ button {
     width: 100%;
     height: 100%;
     height: 100dvh;
+    height: 100svh;
     margin: 0;
     left: 0;
     top: 0;
     transform: none;
-    padding: calc(6px + env(safe-area-inset-top)) 4px calc(8px + env(safe-area-inset-bottom));
+    padding: calc(6px + env(safe-area-inset-top)) 8px 4px;
     justify-content: flex-start;
     gap: 4px;
+    max-width: 100%;
+    overflow-x: hidden;
   }
 
   .jackpots {
@@ -1026,18 +1031,19 @@ button {
     margin-top: 0;
     width: 100%;
     max-width: 100%;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     justify-content: center;
+    flex-shrink: 0;
   }
   .jp {
     min-width: 0;
-    flex: 1 1 22%;
-    padding: 4px 6px 5px;
+    flex: 1 1 0;
+    padding: 4px 4px 5px;
   }
   .jp span { font-size: 8px; letter-spacing: 0.14em; }
   .jp b { font-size: 13px; }
 
-  .title { margin-top: 2px; }
+  .title { margin-top: 2px; flex-shrink: 0; }
   .title-el { font-size: 8px; letter-spacing: 0.22em; }
   .title h1 { font-size: 22px; letter-spacing: 0.1em; }
   .title-city { font-size: 9px; letter-spacing: 0.16em; margin-top: 2px; }
@@ -1048,8 +1054,8 @@ button {
     min-height: 14px;
     padding: 0 6px;
   }
-  #ticker { margin: 4px 0 2px; }
-  #message { margin: 4px 0; }
+  #ticker { margin: 4px 0 2px; flex-shrink: 0; }
+  #message { margin: 4px 0; flex-shrink: 0; }
 
   #machine {
     padding: 6px;
@@ -1064,31 +1070,57 @@ button {
     display: flex;
     flex-direction: column;
     align-items: center;
+    flex-shrink: 1;
+    min-height: 0;
   }
   #bonusBoard { inset: 6px; }
 
   #console {
     width: 100%;
     max-width: 100%;
+    display: grid;
+    grid-template-columns: 36px auto minmax(0, 1fr) minmax(0, 1fr) 36px 64px;
+    grid-template-areas:
+      "menu auto credit win mute spin"
+      "bet  bet  bet    bet bet  spin";
+    align-items: center;
     gap: 6px;
-    padding: 8px 8px 10px;
+    padding: 8px 8px calc(14px + env(safe-area-inset-bottom));
     margin-top: auto;
+    flex-shrink: 0;
   }
-  .meter { padding: 3px 6px 4px; }
+  #btnMenu { grid-area: menu; }
+  #btnAuto { grid-area: auto; }
+  .credit-meter { grid-area: credit; }
+  .bet-meter { grid-area: bet; min-width: 0; }
+  .win-meter { grid-area: win; }
+  #btnMute { grid-area: mute; }
+  #btnSpin {
+    grid-area: spin;
+    width: 64px;
+    height: 64px;
+    margin: 0;
+    font-size: 12px;
+    justify-self: center;
+  }
+  .meter { padding: 3px 6px 4px; min-width: 0; }
   .meter span { font-size: 8px; }
   .meter b { font-size: 15px; }
-  .icon-btn, .text-btn {
+  .bet-row { gap: 8px; }
+  .bet-row b { text-align: center; }
+  .step {
+    flex-shrink: 0;
     min-width: 40px;
+    height: 36px;
+  }
+  .icon-btn, .text-btn {
+    min-width: 36px;
     height: 42px;
     font-size: 14px;
+    flex-shrink: 0;
   }
-  .text-btn { padding: 0 10px; font-size: 11px; }
-  #btnSpin {
-    width: 72px;
-    height: 72px;
-    margin: -10px 0;
-    font-size: 12px;
-  }
+  .text-btn { padding: 0 8px; font-size: 11px; }
+  #demoTag { display: none; }
 
   .rank { font-size: 34px; }
   .sym.coin-sym .coin-val { font-size: 13px; }
@@ -1124,7 +1156,6 @@ button {
   .pay-specials, .pay-grid { grid-template-columns: 1fr; }
   .splash-amount { font-size: 42px; }
   .splash-kicker { font-size: 18px; }
-  #demoTag { font-size: 9px; margin-top: 4px; }
 }
 
 @media (max-width: 900px) and (orientation: landscape) {
@@ -1140,7 +1171,15 @@ button {
   }
   .jackpots, .title, #ticker, #demoTag { display: none; }
   #machine { max-width: 70vw; }
-  #console { width: 28vw; flex-direction: column; margin-top: 0; }
+  #console {
+    display: flex;
+    width: 28vw;
+    flex-direction: column;
+    margin-top: 0;
+    grid-template: none;
+    padding: 8px;
+  }
+  #btnSpin { justify-self: auto; }
   #message { width: 100%; }
 }
 

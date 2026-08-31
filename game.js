@@ -977,8 +977,8 @@
   }
 
   function fit() {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    const w = Math.round(window.visualViewport?.width || document.documentElement.clientWidth || window.innerWidth);
+    const h = Math.round(window.visualViewport?.height || document.documentElement.clientHeight || window.innerHeight);
     const phone = w <= 900;
     document.body.classList.toggle("phone", phone);
     const stage = el("stage");
@@ -988,7 +988,10 @@
       const gap = 4;
       const size = landscape
         ? Math.max(44, Math.floor((h - 90) / 3.4))
-        : Math.max(52, Math.floor((w - 40) / 5));
+        : Math.max(48, Math.min(
+            Math.floor((w - 56) / 5),
+            Math.floor((h - 390) / 3.15)
+          ));
       root.setProperty("--reel-w", `${size}px`);
       root.setProperty("--cell", `${size}px`);
       root.setProperty("--gap", `${gap}px`);
