@@ -12,6 +12,9 @@
 </head>
 <body>
   <div id="bg"></div>
+  <div id="papaLoom" aria-hidden="true">
+    <img src="assets/scatter-colonel.png" alt="" />
+  </div>
   <div id="vignette"></div>
 
   <div id="loader">
@@ -54,7 +57,7 @@
     <div id="console">
       <button class="icon-btn" id="btnMenu" title="Paytable">☰</button>
       <button class="text-btn" id="btnAuto">AUTO</button>
-      <div class="meter credit-meter">
+      <div class="meter credit-meter" id="creditMeter" title="Click to set credit">
         <span>CREDIT</span>
         <b id="credit">5,000.00</b>
       </div>
@@ -119,6 +122,9 @@
   </div>
 
   <div id="bonusIntro" class="hidden">
+    <div class="papa-loom">
+      <img src="assets/scatter-colonel.png" alt="" />
+    </div>
     <div class="papa-flash"></div>
     <div class="papa-title">
       <span>BIG</span>
@@ -154,6 +160,7 @@
   </div>
 
   <div id="coinRain"></div>
+  <div id="coinFlight"></div>
 
   <script src="game.js"></script>
 </body>

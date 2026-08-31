@@ -89,6 +89,7 @@
     autoLeft: 0,
     forceBonus: false,
     forceSteal: false,
+    forceCollect: false,
     coinGrid: null,
     nextCoins: null,
   };
@@ -290,11 +291,11 @@
     const strip = reel.querySelector(".strip");
     strip.style.transition = "none";
     strip.style.webkitTransition = "none";
-    stripY(strip, 0);
     strip.innerHTML = "";
-    current.forEach((id, r) => strip.appendChild(makeSym(id, state.coinGrid?.[col]?.[r])));
-    pad.forEach((id) => strip.appendChild(makeSym(id)));
     result.forEach((id, r) => strip.appendChild(makeSym(id, state.nextCoins?.[col]?.[r])));
+    pad.forEach((id) => strip.appendChild(makeSym(id)));
+    current.forEach((id, r) => strip.appendChild(makeSym(id, state.coinGrid?.[col]?.[r])));
+    stripY(strip, -(result.length + pad.length) * cellH());
     void strip.offsetHeight;
     return strip;
   }
@@ -340,13 +341,65 @@
   }
 
   function updateMeters() {
-    el("credit").textContent = fmt(state.credit);
+    const creditNode = el("credit");
+    if (creditNode && creditNode.tagName !== "INPUT") creditNode.textContent = fmt(state.credit);
     el("bet").textContent = fmt(bet());
     el("win").textContent = fmt(state.win);
     el("jpGrand").textContent = fmt(bet() * JP.grand);
     el("jpMajor").textContent = fmt(bet() * JP.major);
     el("jpMinor").textContent = fmt(bet() * JP.minor);
     el("jpMini").textContent = fmt(bet() * JP.mini);
+  }
+
+  function parseCredit(raw) {
+    const n = Number(String(raw).replace(/,/g, "").trim());
+    if (!Number.isFinite(n)) return null;
+    return Math.max(0, Math.min(99999999, Math.round(n * 100) / 100));
+  }
+
+  function beginCreditEdit() {
+    const box = el("credit");
+    if (!box || box.tagName === "INPUT") return;
+    const input = document.createElement("input");
+    input.id = "credit";
+    input.className = "credit-edit";
+    input.type = "text";
+    input.inputMode = "decimal";
+    input.autocomplete = "off";
+    input.spellcheck = false;
+    input.setAttribute("aria-label", "Credit");
+    input.value = String(state.credit);
+    box.replaceWith(input);
+    input.focus();
+    input.select();
+    let closed = false;
+    const finish = (commit) => {
+      if (closed) return;
+      closed = true;
+      const next = document.createElement("b");
+      next.id = "credit";
+      input.replaceWith(next);
+      if (commit) {
+        const n = parseCredit(input.value);
+        if (n !== null) {
+          state.credit = n;
+          setMessage(`CREDIT SET TO ${fmt(n)}`);
+          sfx("tick");
+        }
+      }
+      updateMeters();
+    };
+    input.addEventListener("blur", () => finish(true));
+    input.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.key === "Enter") {
+        e.preventDefault();
+        input.blur();
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        finish(false);
+      }
+    });
   }
 
   function setMessage(text) {
@@ -461,19 +514,23 @@
 
     if (collect?.pay) {
       highlight([...collect.collectors, ...collect.coins]);
-      collect.collectors.forEach(([c, r]) => {
-        const sym = document.querySelectorAll(".reel")[c].querySelectorAll(".sym")[r];
-        if (sym) sym.classList.add("scatter-pulse");
-      });
-      collect.coins.forEach(([c, r]) => {
-        const sym = document.querySelectorAll(".reel")[c].querySelectorAll(".sym")[r];
-        if (sym) sym.classList.add("scatter-pulse");
+      const collectorNodes = collect.collectors.map(([c, r]) =>
+        document.querySelectorAll(".reel")[c].querySelectorAll(".sym")[r]
+      );
+      const coinNodes = collect.coins.map(([c, r]) =>
+        document.querySelectorAll(".reel")[c].querySelectorAll(".sym")[r]
+      );
+      collectorNodes.forEach((sym) => {
+        if (sym) sym.classList.add("scatter-pulse", "collecting");
       });
       const extra = collect.times > 1 ? ` ×${collect.times} COLLECTORS` : "";
       setMessage(`COLLECTOR GATHERS ${collect.coins.length} COIN${collect.coins.length > 1 ? "S" : ""}${extra} · ${fmt(collect.pay)}`);
       sfx("coin");
-      rain(12);
-      await wait(800);
+      rain(8);
+      await flyCoinsToCollectors(coinNodes, collectorNodes);
+      collectorNodes.forEach((sym) => {
+        if (sym) sym.classList.remove("collecting");
+      });
     }
 
     if (scatPos.length >= 3) {
@@ -516,13 +573,11 @@
       const pad = Array.from({ length: n }, () => weightedId(col));
       const current = state.grid[col].slice();
       const strip = setStrip(col, current, pad, result);
-      const stride = cellH();
-      const target = (current.length + pad.length) * stride;
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
           strip.style.transition = `transform ${duration}ms cubic-bezier(0.08, 0.72, 0.18, 1)`;
           strip.style.webkitTransition = `transform ${duration}ms cubic-bezier(0.08, 0.72, 0.18, 1)`;
-          stripY(strip, -target);
+          stripY(strip, 0);
         });
       });
       setTimeout(() => {
@@ -644,6 +699,94 @@
     await wait(900);
   }
 
+  function nodeCenter(node) {
+    const r = node.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height };
+  }
+
+  function makeCoinFlyer(src, from) {
+    const fly = document.createElement("div");
+    fly.className = "coin-fly";
+    fly.style.left = `${from.x - from.w / 2}px`;
+    fly.style.top = `${from.y - from.h / 2}px`;
+    fly.style.width = `${from.w}px`;
+    fly.style.height = `${from.h}px`;
+    const img = document.createElement("img");
+    img.src = "assets/bonus-coin.png";
+    img.alt = "";
+    fly.appendChild(img);
+    const srcVal = src.querySelector(".coin-val");
+    if (srcVal) {
+      const val = document.createElement("div");
+      val.className = "coin-fly-val";
+      val.textContent = srcVal.textContent;
+      val.style.fontSize = `${Math.max(11, Math.round(from.w * 0.16))}px`;
+      fly.appendChild(val);
+    }
+    return fly;
+  }
+
+  async function flyCoinsToCollectors(coinNodes, collectorNodes) {
+    const coins = [...coinNodes].filter(Boolean);
+    const collectors = [...collectorNodes].filter(Boolean);
+    if (!coins.length || !collectors.length) return;
+
+    const layer = el("coinFlight");
+    layer.innerHTML = "";
+    coins.forEach((n) => n.classList.add("draining"));
+
+    const origins = coins.map(nodeCenter);
+    const targets = collectors.map(nodeCenter);
+    const order = origins
+      .map((o, i) => ({
+        i,
+        d: Math.min(...targets.map((t) => Math.hypot(t.x - o.x, t.y - o.y))),
+      }))
+      .sort((a, b) => a.d - b.d);
+
+    const jobs = [];
+    order.forEach(({ i }, launch) => {
+      const from = origins[i];
+      targets.forEach((to, ti) => {
+        const fly = makeCoinFlyer(coins[i], from);
+        layer.appendChild(fly);
+        const dx = to.x - from.x;
+        const dy = to.y - from.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        const arc = Math.min(96, 16 + dist * 0.24);
+        const side = ((i + ti) % 2 === 0 ? 1 : -1);
+        const mx = dx * 0.45 + (-dy / dist) * arc * side;
+        const my = dy * 0.38 + (dx / dist) * arc * side - 26;
+        const spin = side * (130 + (i % 6) * 26);
+        const delay = launch * 70 + ti * 90;
+        const dur = 980 + Math.min(220, dist * 0.15);
+        const anim = fly.animate(
+          [
+            { transform: "translate(0, 0) scale(1) rotate(0deg)", opacity: 1, offset: 0 },
+            { transform: `translate(${dx * 0.12}px, ${dy * 0.08 - 18}px) scale(1.08) rotate(${spin * 0.12}deg)`, opacity: 1, offset: 0.16 },
+            { transform: `translate(${mx}px, ${my}px) scale(1.16) rotate(${spin * 0.5}deg)`, opacity: 1, offset: 0.52 },
+            { transform: `translate(${dx * 0.88}px, ${dy * 0.88}px) scale(0.62) rotate(${spin * 0.88}deg)`, opacity: 1, offset: 0.8 },
+            { transform: `translate(${dx}px, ${dy}px) scale(0.12) rotate(${spin}deg)`, opacity: 0.85, offset: 0.94 },
+            { transform: `translate(${dx}px, ${dy}px) scale(0.04) rotate(${spin * 1.08}deg)`, opacity: 0, offset: 1 },
+          ],
+          { duration: dur, delay, easing: "cubic-bezier(0.33, 0.08, 0.25, 1)", fill: "forwards" }
+        );
+        jobs.push(anim.finished.then(() => fly.remove()).catch(() => fly.remove()));
+      });
+    });
+
+    const firstArrive = 980 * 0.78;
+    wait(firstArrive).then(() => {
+      collectors.forEach((n) => n.classList.add("collect-gulp"));
+      sfx("coin");
+    });
+
+    await Promise.all(jobs);
+    coins.forEach((n) => n.classList.remove("draining"));
+    collectors.forEach((n) => n.classList.remove("collect-gulp"));
+    layer.innerHTML = "";
+  }
+
   function renderBonusGuest(cell, kind) {
     cell.className = "bcell guest " + kind;
     cell.innerHTML = "";
@@ -692,6 +835,7 @@
     el("reels").classList.remove("dim");
     board.classList.add("hidden");
     el("respinHud").classList.add("hidden");
+    document.body.classList.remove("papa-bonus");
     await wait(900);
     paintGrid(state.grid);
     clearWins();
@@ -700,6 +844,7 @@
 
   async function coinDropBonus(scatPos) {
     state.bonus = true;
+    document.body.classList.add("papa-bonus");
 
     const board = el("bonusBoard");
     board.innerHTML = "";
@@ -739,7 +884,9 @@
     const EVIL_P = 0.0035;
     let cancelled = false;
     let stealArmed = state.forceSteal;
+    let collectArmed = state.forceCollect;
     state.forceSteal = false;
+    state.forceCollect = false;
 
     while (respins > 0 && !cancelled) {
       const empty = [];
@@ -760,14 +907,23 @@
       const collectors = [];
       let evilSpot = null;
       let forcedEvil = null;
+      let forcedCollector = null;
       if (stealArmed && empty.length) {
         forcedEvil = pick(empty);
         stealArmed = false;
+      } else if (collectArmed && empty.length) {
+        forcedCollector = pick(empty);
+        collectArmed = false;
       }
       for (const [c, r] of empty) {
         if (forcedEvil && forcedEvil[0] === c && forcedEvil[1] === r) {
           evilSpot = [c, r];
           renderBonusGuest(cells[c][r], "evil");
+          continue;
+        }
+        if (forcedCollector && forcedCollector[0] === c && forcedCollector[1] === r) {
+          collectors.push([c, r]);
+          renderBonusGuest(cells[c][r], "collector");
           continue;
         }
         const roll = Math.random();
@@ -799,26 +955,28 @@
         setMessage("COLLECTOR!");
         sfx("win");
         await wait(850);
-        collectors.forEach(([c, r]) => {
-          cells[c][r].classList.add("collecting");
+        const collectorNodes = collectors.map(([c, r]) => cells[c][r]);
+        collectorNodes.forEach((cell) => {
+          cell.classList.add("collecting");
           const flash = document.createElement("div");
           flash.className = "collect-flash";
-          cells[c][r].appendChild(flash);
+          cell.appendChild(flash);
         });
-        document.querySelectorAll(".bcell.coin").forEach((n) => n.classList.add("sucked"));
+        const coinNodes = document.querySelectorAll(".bcell.coin");
         const grab = boardCoinPay(coins) * collectors.length;
         if (grab > 0) {
+          setMessage(`COLLECTOR GRABS ${fmt(grab)}`);
+          await flyCoinsToCollectors(coinNodes, collectorNodes);
           state.win += grab;
           state.credit += grab;
           updateMeters();
           el("win").textContent = fmt(state.win);
-          setMessage(`COLLECTOR GRABS ${fmt(grab)}`);
           sfx("coin");
         } else {
           setMessage("COLLECTOR — NO COINS TO GRAB");
+          await wait(700);
         }
-        await wait(1200);
-        document.querySelectorAll(".bcell.coin.sucked").forEach((n) => n.classList.remove("sucked"));
+        collectorNodes.forEach((cell) => cell.classList.remove("collecting"));
         collectors.forEach(([c, r]) => renderBonusCell(cells[c][r], null, false));
       }
 
@@ -1087,6 +1245,7 @@
     });
 
     window.addEventListener("keydown", (e) => {
+      if (e.target.closest("input")) return;
       if (e.code === "Space") {
         e.preventDefault();
         doSpin();
@@ -1097,6 +1256,8 @@
         el("overlay").classList.toggle("hidden");
       } else if (e.key === "m" || e.key === "M") el("btnMute").click();
     });
+
+    el("creditMeter").addEventListener("click", beginCreditEdit);
 
     let taps = 0;
     document.querySelector(".title h1").addEventListener("click", () => {
@@ -1130,10 +1291,19 @@
     el("ticker").textContent = TICKER[tick];
   }, 4200);
 
-  if (new URLSearchParams(location.search).has("bonus")) state.forceBonus = true;
-  if (new URLSearchParams(location.search).has("steal")) {
+  const params = new URLSearchParams(location.search);
+  if (params.has("bonus")) state.forceBonus = true;
+  if (params.has("steal")) {
     state.forceBonus = true;
     state.forceSteal = true;
+  }
+  if (params.has("collect")) {
+    state.forceBonus = true;
+    state.forceCollect = true;
+  }
+  if (params.has("credit")) {
+    const n = parseCredit(params.get("credit"));
+    if (n !== null) state.credit = n;
   }
 
   updateMeters();
