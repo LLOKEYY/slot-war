@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>War Museum Thessaloniki · Demo Slot</title>
+  <link rel="icon" href="assets/scatter-colonel.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Oswald:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="bg"></div>
+  <div id="vignette"></div>
+
+  <div id="loader">
+    <img src="assets/scatter-colonel.png" alt="" />
+    <div class="loader-title">ΠΟΛΕΜΙΚΟ ΜΟΥΣΕΙΟ</div>
+    <div class="loader-sub">THESSALONIKI</div>
+    <div class="loader-bar"><span id="loaderFill"></span></div>
+    <div class="loader-hint">Loading demo…</div>
+  </div>
+
+  <div id="stage">
+    <div class="jackpots">
+      <div class="jp jp-grand" data-jp="grand"><span>GRAND</span><b id="jpGrand">2,000.00</b></div>
+      <div class="jp jp-major" data-jp="major"><span>MAJOR</span><b id="jpMajor">500.00</b></div>
+      <div class="jp jp-minor" data-jp="minor"><span>MINOR</span><b id="jpMinor">100.00</b></div>
+      <div class="jp jp-mini" data-jp="mini"><span>MINI</span><b id="jpMini">20.00</b></div>
+    </div>
+
+    <header class="title">
+      <div class="title-el">ΠΟΛΕΜΙΚΟ ΜΟΥΣΕΙΟ</div>
+      <h1>WAR MUSEUM</h1>
+      <div class="title-city">ΘΕΣΣΑΛΟΝΙΚΗ · THESSALONIKI</div>
+    </header>
+
+    <div id="ticker">3 COLONELS AWARD THE COIN DROP BONUS</div>
+
+    <div id="machine">
+      <div id="reels">
+        <svg id="winLines"></svg>
+      </div>
+      <div id="bonusBoard" class="hidden"></div>
+      <div id="respinHud" class="hidden">
+        <div class="respin-label">RESPINS</div>
+        <div class="lamps" id="lamps"></div>
+      </div>
+    </div>
+
+    <div id="message">COINS PAY WHEN THE COLLECTOR LANDS</div>
+
+    <div id="console">
+      <button class="icon-btn" id="btnMenu" title="Paytable">☰</button>
+      <button class="text-btn" id="btnAuto">AUTO</button>
+      <div class="meter">
+        <span>CREDIT</span>
+        <b id="credit">5,000.00</b>
+      </div>
+      <div class="meter bet-meter">
+        <span>BET</span>
+        <div class="bet-row">
+          <button id="betDown" class="step">−</button>
+          <b id="bet">1.00</b>
+          <button id="betUp" class="step">+</button>
+        </div>
+      </div>
+      <button id="btnSpin" title="Spin (Space)">
+        <span>SPIN</span>
+      </button>
+      <div class="meter">
+        <span>WIN</span>
+        <b id="win">0.00</b>
+      </div>
+      <button class="icon-btn" id="btnMute" title="Mute">♪</button>
+    </div>
+
+    <div id="demoTag">FREE DEMO · NO REAL MONEY</div>
+  </div>
+
+  <div id="overlay" class="hidden">
+    <div class="modal" id="paytable">
+      <button class="close" id="closePaytable">×</button>
+      <h2>Paytable &amp; Rules</h2>
+      <p class="modal-lead">5 reels · 3 rows · 20 fixed paylines · left to right</p>
+      <div class="pay-specials" id="paySpecials"></div>
+      <div class="pay-grid" id="payGrid"></div>
+      <div class="rules">
+        <h3>Cash Collect</h3>
+        <p>Gold coins can land in the base game. They pay only if the <b>Collector</b> also lands on the same spin. He gathers every coin on the reels. Extra Collectors multiply the total.</p>
+        <h3>Coin Drop Bonus</h3>
+        <p>Land <b>3 or more Colonels</b> anywhere to trigger the Coin Drop. Triggering Colonels become gold coins with cash prizes or jackpot stars. You receive <b>3 respins</b>. Each empty position spins on its own. A new coin locks in place and <b>resets respins to 3</b>. When respins run out, all coin values are paid. Fill every position to collect the <b>GRAND</b> (2,000× total bet) plus every coin on the board.</p>
+        <p>During Big Papa Bonus a <b>Collector</b> may appear rarely. He is not sticky. Even more rarely, <b>Parathyroglou</b> drops and steals every coin, cancelling the bonus.</p>
+        <h3>Wild</h3>
+        <p>The Sergeant substitutes for all symbols except the Colonel, the Collector, and coins. He does not appear on reel 1.</p>
+      </div>
+    </div>
+  </div>
+
+  <div id="autoPanel" class="hidden">
+    <div class="auto-card">
+      <h3>Autoplay</h3>
+      <div class="auto-opts">
+        <button data-auto="10">10</button>
+        <button data-auto="25">25</button>
+        <button data-auto="50">50</button>
+        <button data-auto="100">100</button>
+      </div>
+      <button class="text-btn" id="autoCancel">Cancel</button>
+    </div>
+  </div>
+
+  <div id="winSplash" class="hidden">
+    <div class="splash-copy">
+      <div class="splash-kicker" id="splashKicker">BIG WIN</div>
+      <div class="splash-amount" id="splashAmount">0</div>
+    </div>
+  </div>
+
+  <div id="bonusIntro" class="hidden">
+    <div class="papa-flash"></div>
+    <div class="papa-title">
+      <span>BIG</span>
+      <span>PAPA</span>
+      <span>BONUS</span>
+    </div>
+    <div class="intro-sub" id="introSub">3 SCATTERS</div>
+  </div>
+
+  <div id="bonusOutro" class="hidden">
+    <div class="searchlight sl-a"></div>
+    <div class="searchlight sl-b"></div>
+    <div class="muzzle-flash"></div>
+    <div class="war-parade">
+      <img src="assets/symbol-tank.png" alt="" />
+      <img src="assets/symbol-cannon.png" alt="" />
+      <img src="assets/symbol-fighter.png" alt="" />
+      <img src="assets/symbol-helmet.png" alt="" />
+      <img src="assets/symbol-tank.png" alt="" />
+    </div>
+    <div class="outro-copy">
+      <div class="outro-kicker">MISSION COMPLETE</div>
+      <div class="outro-title">BIG PAPA BONUS</div>
+      <div class="outro-label">TOTAL EARNINGS</div>
+      <div class="outro-amount" id="outroAmount">0.00</div>
+    </div>
+  </div>
+
+  <div id="stealSplash" class="hidden">
+    <img src="assets/symbol-parathiroglou.png" alt="" />
+    <div class="steal-line">PARATHYROGLOU</div>
+    <div class="steal-line steal-sub">HAS STOLEN YOUR COINS!</div>
+  </div>
+
+  <div id="coinRain"></div>
+
+  <script src="game.js"></script>
+</body>
+</html>

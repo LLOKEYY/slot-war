@@ -1,0 +1,1106 @@
+(() => {
+  const COLS = 5;
+  const ROWS = 3;
+  const LINES = 20;
+  const BETS = [0.2, 0.4, 0.6, 0.8, 1, 1.6, 2, 4, 8, 10, 20, 40, 80, 100];
+  const JP = { mini: 20, minor: 100, major: 500, grand: 2000 };
+
+  const PAYLINES = [
+    [1, 1, 1, 1, 1],
+    [0, 0, 0, 0, 0],
+    [2, 2, 2, 2, 2],
+    [0, 1, 2, 1, 0],
+    [2, 1, 0, 1, 2],
+    [0, 0, 1, 2, 2],
+    [2, 2, 1, 0, 0],
+    [1, 0, 0, 0, 1],
+    [1, 2, 2, 2, 1],
+    [0, 1, 1, 1, 0],
+    [2, 1, 1, 1, 2],
+    [0, 1, 0, 1, 0],
+    [2, 1, 2, 1, 2],
+    [1, 0, 1, 0, 1],
+    [1, 2, 1, 2, 1],
+    [0, 0, 2, 0, 0],
+    [2, 2, 0, 2, 2],
+    [1, 1, 0, 1, 1],
+    [1, 1, 2, 1, 1],
+    [0, 2, 1, 2, 0],
+  ];
+
+  const LINE_COLORS = [
+    "#ffe27a", "#ff6b6b", "#7ec8ff", "#9dff8a", "#ff8a3d",
+    "#d4a5ff", "#5ce1e6", "#ffd166", "#ef476f", "#06d6a0",
+    "#f4a261", "#e9c46a", "#2a9d8f", "#e76f51", "#8ecae6",
+    "#ffb4a2", "#bde0fe", "#caffbf", "#fdffb6", "#ffc6ff",
+  ];
+
+  const SYMBOLS = {
+    wild:    { id: "wild",    name: "Sergeant",  kind: "wild",    img: "assets/wild-sergeant.png",    pays: [0, 0, 0, 25, 100, 500] },
+    scatter:   { id: "scatter",   name: "Colonel",   kind: "scatter", img: "assets/scatter-colonel.png",   pays: [0, 0, 0, 2, 10, 50] },
+    collector: { id: "collector", name: "Collector", kind: "collect", img: "assets/symbol-collector.png",  pays: [0, 0, 0, 0, 0, 0] },
+    coin:      { id: "coin",      name: "Coin",      kind: "coin",    img: "assets/bonus-coin.png",        pays: [0, 0, 0, 0, 0, 0] },
+    tank:    { id: "tank",    name: "Tank",      kind: "pic",     img: "assets/symbol-tank.png",      pays: [0, 0, 0, 15, 50, 200] },
+    fighter: { id: "fighter", name: "Fighter",   kind: "pic",     img: "assets/symbol-fighter.png",   pays: [0, 0, 0, 12, 40, 150] },
+    medal:   { id: "medal",   name: "Medal",     kind: "pic",     img: "assets/symbol-medal.png",     pays: [0, 0, 0, 10, 30, 100] },
+    helmet:  { id: "helmet",  name: "Helmet",    kind: "pic",     img: "assets/symbol-helmet.png",    pays: [0, 0, 0, 8, 25, 80] },
+    cannon:  { id: "cannon",  name: "Artillery", kind: "pic",     img: "assets/symbol-cannon.png",    pays: [0, 0, 0, 6, 20, 60] },
+    A:       { id: "A",       name: "Ace",       kind: "rank",    letter: "A",                        pays: [0, 0, 0, 5, 15, 50] },
+    K:       { id: "K",       name: "King",      kind: "rank",    letter: "K",                        pays: [0, 0, 0, 4, 12, 40] },
+    Q:       { id: "Q",       name: "Queen",     kind: "rank",    letter: "Q",                        pays: [0, 0, 0, 4, 10, 30] },
+    J:       { id: "J",       name: "Jack",      kind: "rank",    letter: "J",                        pays: [0, 0, 0, 3, 8, 25] },
+    ten:     { id: "ten",     name: "Ten",       kind: "rank",    letter: "10",                       pays: [0, 0, 0, 3, 8, 20] },
+  };
+
+  const WEIGHTS = [
+    ["scatter", 5],
+    ["wild", 5],
+    ["collector", 1],
+    ["coin", 10],
+    ["tank", 8],
+    ["fighter", 9],
+    ["medal", 10],
+    ["helmet", 12],
+    ["cannon", 12],
+    ["A", 14],
+    ["K", 14],
+    ["Q", 16],
+    ["J", 16],
+    ["ten", 16],
+  ];
+
+  const TICKER = [
+    "3 COLONELS AWARD THE COIN DROP BONUS",
+    "COINS PAY WHEN THE COLLECTOR LANDS",
+    "THE SERGEANT IS WILD ON REELS 2–5",
+    "FILL THE BOARD DURING COIN DROP FOR THE GRAND",
+    "WAR MUSEUM OF THESSALONIKI · DEMO",
+    "20 FIXED PAYLINES · LEFT TO RIGHT",
+  ];
+
+  const state = {
+    credit: 5000,
+    betIndex: 4,
+    win: 0,
+    grid: null,
+    spinning: false,
+    bonus: false,
+    muted: false,
+    autoLeft: 0,
+    forceBonus: false,
+    forceSteal: false,
+    coinGrid: null,
+    nextCoins: null,
+  };
+
+  const el = (id) => document.getElementById(id);
+  const bet = () => BETS[state.betIndex];
+  const lineBet = () => bet() / LINES;
+  const fmt = (n) => n.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const rand = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+  const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+
+  let audioCtx = null;
+  function sfx(kind) {
+    if (state.muted) return;
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const t = audioCtx.currentTime;
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.connect(g);
+      g.connect(audioCtx.destination);
+      const tones = {
+        spin:  [180, 0.08, "sawtooth", 0.04],
+        stop:  [220, 0.07, "square", 0.05],
+        tick:  [640, 0.04, "square", 0.03],
+        win:   [523, 0.18, "triangle", 0.07],
+        coin:  [880, 0.12, "triangle", 0.08],
+        bonus: [392, 0.35, "sawtooth", 0.08],
+        big:   [261, 0.4, "triangle", 0.09],
+      };
+      const [f, d, type, v] = tones[kind] || tones.tick;
+      o.type = type;
+      o.frequency.setValueAtTime(f, t);
+      if (kind === "win") o.frequency.exponentialRampToValueAtTime(f * 2, t + d);
+      if (kind === "bonus") o.frequency.exponentialRampToValueAtTime(f * 2.2, t + d);
+      if (kind === "coin") o.frequency.exponentialRampToValueAtTime(1320, t + d);
+      g.gain.setValueAtTime(v, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + d);
+      o.start(t);
+      o.stop(t + d + 0.02);
+    } catch (_) { /* autoplay / unsupported */ }
+  }
+
+  function weightedId(col) {
+    const bag = [];
+    for (const [id, w] of WEIGHTS) {
+      if (id === "wild" && col === 0) continue;
+      for (let i = 0; i < w; i++) bag.push(id);
+    }
+    return pick(bag);
+  }
+
+  function generateGrid(forceBonus) {
+    const grid = Array.from({ length: COLS }, (_, c) =>
+      Array.from({ length: ROWS }, () => weightedId(c))
+    );
+    if (forceBonus) {
+      const spots = [];
+      for (let c = 0; c < COLS; c++) for (let r = 0; r < ROWS; r++) spots.push([c, r]);
+      for (let i = spots.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [spots[i], spots[j]] = [spots[j], spots[i]];
+      }
+      const n = rand(3, 4);
+      for (let i = 0; i < n; i++) {
+        const [c, r] = spots[i];
+        grid[c][r] = "scatter";
+      }
+    }
+    return grid;
+  }
+
+  function fillCoins(grid) {
+    const coins = Array.from({ length: COLS }, () => Array(ROWS).fill(null));
+    for (let c = 0; c < COLS; c++) {
+      for (let r = 0; r < ROWS; r++) {
+        if (grid[c][r] === "coin") coins[c][r] = pickCoin();
+      }
+    }
+    return coins;
+  }
+
+  function findSymbol(grid, id) {
+    const pos = [];
+    for (let c = 0; c < COLS; c++)
+      for (let r = 0; r < ROWS; r++)
+        if (grid[c][r] === id) pos.push([c, r]);
+    return pos;
+  }
+
+  function evalCollect(grid, coinGrid) {
+    const collectors = findSymbol(grid, "collector");
+    const coins = findSymbol(grid, "coin");
+    if (!collectors.length || !coins.length) {
+      return { pay: 0, collectors, coins, times: 0 };
+    }
+    let pay = 0;
+    for (const [c, r] of coins) {
+      const coin = coinGrid?.[c]?.[r];
+      if (coin) pay += coin.mult * bet();
+    }
+    pay *= collectors.length;
+    return { pay, collectors, coins, times: collectors.length };
+  }
+
+  function cellH() {
+    const styles = getComputedStyle(document.documentElement);
+    return parseFloat(styles.getPropertyValue("--cell")) + parseFloat(styles.getPropertyValue("--gap"));
+  }
+
+  function makeSym(id, coin, drop) {
+    const s = SYMBOLS[id];
+    const d = document.createElement("div");
+    d.className = "sym";
+    d.dataset.id = id;
+    if (id === "coin") {
+      const c = coin || pickCoin();
+      d.classList.add("coin-sym");
+      if (c.kind !== "cash") d.classList.add("jackpot", c.kind);
+      const img = document.createElement("img");
+      img.src = "assets/bonus-coin.png";
+      img.alt = "Coin";
+      img.className = "coin-face";
+      const val = document.createElement("div");
+      val.className = "coin-val";
+      val.textContent = c.kind === "cash" ? fmt(c.mult * bet()) : c.label;
+      d.appendChild(img);
+      d.appendChild(val);
+      return d;
+    }
+    if (s.kind === "rank") {
+      const r = document.createElement("div");
+      r.className = "rank";
+      r.textContent = s.letter;
+      d.appendChild(r);
+    } else {
+      const img = document.createElement("img");
+      img.src = s.img;
+      img.alt = s.name;
+      d.appendChild(img);
+      if (s.kind === "wild" || s.kind === "scatter" || s.kind === "collect") {
+        const b = document.createElement("div");
+        b.className = `badge ${s.kind}`;
+        b.textContent = s.kind === "collect" ? "COLLECT" : s.kind.toUpperCase();
+        d.appendChild(b);
+      }
+    }
+    return d;
+  }
+
+  function buildReels() {
+    const root = el("reels");
+    const svg = el("winLines");
+    root.querySelectorAll(".reel").forEach((n) => n.remove());
+    state.grid = generateGrid(false);
+    state.coinGrid = fillCoins(state.grid);
+    for (let c = 0; c < COLS; c++) {
+      const reel = document.createElement("div");
+      reel.className = "reel";
+      const strip = document.createElement("div");
+      strip.className = "strip";
+      for (let r = 0; r < ROWS; r++) {
+        strip.appendChild(makeSym(state.grid[c][r], state.coinGrid[c][r]));
+      }
+      reel.appendChild(strip);
+      root.insertBefore(reel, svg);
+    }
+  }
+
+  function paintGrid(grid) {
+    document.querySelectorAll(".reel").forEach((reel, c) => {
+      const strip = reel.querySelector(".strip");
+      strip.style.transition = "none";
+      strip.style.transform = "translateY(0)";
+      strip.innerHTML = "";
+      (grid[c] || []).forEach((id, r) => strip.appendChild(makeSym(id, state.coinGrid?.[c]?.[r])));
+    });
+  }
+
+  function setStrip(col, current, pad, result) {
+    const reel = document.querySelectorAll(".reel")[col];
+    const strip = reel.querySelector(".strip");
+    strip.style.transition = "none";
+    strip.style.transform = "translateY(0)";
+    strip.innerHTML = "";
+    current.forEach((id, r) => strip.appendChild(makeSym(id, state.coinGrid?.[col]?.[r])));
+    pad.forEach((id) => strip.appendChild(makeSym(id)));
+    result.forEach((id, r) => strip.appendChild(makeSym(id, state.nextCoins?.[col]?.[r])));
+    void strip.offsetHeight;
+    return strip;
+  }
+
+  function evalLines(grid) {
+    const lineBetVal = lineBet();
+    const wins = [];
+    for (let i = 0; i < PAYLINES.length; i++) {
+      const rows = PAYLINES[i];
+      const cells = rows.map((row, col) => grid[col][row]);
+      if (cells[0] === "scatter" || cells[0] === "coin" || cells[0] === "collector") continue;
+      let target = cells[0] === "wild" ? null : cells[0];
+      let count = 0;
+      for (const id of cells) {
+        if (id === "scatter" || id === "coin" || id === "collector") break;
+        if (id === "wild") { count++; continue; }
+        if (target === null) target = id;
+        if (id === target) count++;
+        else break;
+      }
+      if (!target) target = "wild";
+      if (count < 3) continue;
+      const pay = SYMBOLS[target].pays[count] * lineBetVal;
+      if (pay <= 0) continue;
+      const positions = [];
+      for (let c = 0; c < count; c++) positions.push([c, rows[c]]);
+      wins.push({ line: i, symbol: target, count, pay, positions });
+    }
+    return wins;
+  }
+
+  function scatterCount(grid) {
+    const pos = [];
+    for (let c = 0; c < COLS; c++)
+      for (let r = 0; r < ROWS; r++)
+        if (grid[c][r] === "scatter") pos.push([c, r]);
+    return pos;
+  }
+
+  function scatterPay(n) {
+    if (n < 3) return 0;
+    return SYMBOLS.scatter.pays[Math.min(n, 5)] * bet();
+  }
+
+  function updateMeters() {
+    el("credit").textContent = fmt(state.credit);
+    el("bet").textContent = fmt(bet());
+    el("win").textContent = fmt(state.win);
+    el("jpGrand").textContent = fmt(bet() * JP.grand);
+    el("jpMajor").textContent = fmt(bet() * JP.major);
+    el("jpMinor").textContent = fmt(bet() * JP.minor);
+    el("jpMini").textContent = fmt(bet() * JP.mini);
+  }
+
+  function setMessage(text) {
+    el("message").textContent = text;
+  }
+
+  function clearWins() {
+    document.querySelectorAll(".sym.win, .sym.scatter-pulse").forEach((n) => {
+      n.classList.remove("win", "scatter-pulse");
+    });
+    el("winLines").innerHTML = "";
+  }
+
+  function cellCenter(col, row) {
+    const reels = el("reels");
+    const reel = document.querySelectorAll(".reel")[col];
+    const sym = reel.querySelectorAll(".sym")[row];
+    const a = reels.getBoundingClientRect();
+    const b = sym.getBoundingClientRect();
+    return { x: b.left - a.left + b.width / 2, y: b.top - a.top + b.height / 2 };
+  }
+
+  function drawLine(win) {
+    const svg = el("winLines");
+    svg.innerHTML = "";
+    const color = LINE_COLORS[win.line % LINE_COLORS.length];
+    const pts = win.positions.map(([c, r]) => cellCenter(c, r));
+    const d = pts.map((p, i) => `${i ? "L" : "M"}${p.x},${p.y}`).join(" ");
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", d);
+    path.setAttribute("stroke", color);
+    svg.appendChild(path);
+  }
+
+  function highlight(positions) {
+    document.querySelectorAll(".sym.win").forEach((n) => n.classList.remove("win"));
+    for (const [c, r] of positions) {
+      const reel = document.querySelectorAll(".reel")[c];
+      const sym = reel.querySelectorAll(".sym")[r];
+      if (sym) sym.classList.add("win");
+    }
+  }
+
+  function countUp(from, to, ms, fn) {
+    return new Promise((resolve) => {
+      const t0 = performance.now();
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        fn(to);
+        resolve();
+      };
+      const step = (now) => {
+        if (done) return;
+        const k = Math.max(0, Math.min(1, (now - t0) / Math.max(1, ms)));
+        const eased = 1 - Math.pow(1 - k, 3);
+        fn(from + (to - from) * eased);
+        if (k < 1) requestAnimationFrame(step);
+        else finish();
+      };
+      requestAnimationFrame(step);
+      setTimeout(finish, ms + 80);
+    });
+  }
+
+  function rain(n = 18) {
+    const box = el("coinRain");
+    for (let i = 0; i < n; i++) {
+      const c = document.createElement("div");
+      c.className = "rain-coin";
+      c.style.left = `${Math.random() * 100}%`;
+      c.style.animationDelay = `${Math.random() * 0.6}s`;
+      c.style.animationDuration = `${1.2 + Math.random()}s`;
+      box.appendChild(c);
+      setTimeout(() => c.remove(), 2200);
+    }
+  }
+
+  async function showSplash(label, amount) {
+    const splash = el("winSplash");
+    el("splashKicker").textContent = label;
+    splash.classList.remove("hidden");
+    sfx("big");
+    rain(24);
+    await countUp(0, amount, 900, (v) => {
+      el("splashAmount").textContent = fmt(v);
+    });
+    await wait(700);
+    splash.classList.add("hidden");
+  }
+
+  async function presentWins(lineWins, scatPay, scatPos, collect) {
+    const total = lineWins.reduce((s, w) => s + w.pay, 0) + scatPay + (collect?.pay || 0);
+    if (total <= 0) {
+      setMessage("NO WIN — TRY AGAIN");
+      return total;
+    }
+    state.win = total;
+    state.credit += total;
+    const ratio = total / bet();
+    if (ratio >= 50) await showSplash("MEGA WIN", total);
+    else if (ratio >= 20) await showSplash("SUPER WIN", total);
+    else if (ratio >= 8) await showSplash("BIG WIN", total);
+
+    await countUp(0, total, 500, (v) => {
+      el("win").textContent = fmt(v);
+      el("credit").textContent = fmt(state.credit - total + v);
+    });
+    updateMeters();
+    sfx("win");
+
+    if (collect?.pay) {
+      highlight([...collect.collectors, ...collect.coins]);
+      collect.collectors.forEach(([c, r]) => {
+        const sym = document.querySelectorAll(".reel")[c].querySelectorAll(".sym")[r];
+        if (sym) sym.classList.add("scatter-pulse");
+      });
+      collect.coins.forEach(([c, r]) => {
+        const sym = document.querySelectorAll(".reel")[c].querySelectorAll(".sym")[r];
+        if (sym) sym.classList.add("scatter-pulse");
+      });
+      const extra = collect.times > 1 ? ` ×${collect.times} COLLECTORS` : "";
+      setMessage(`COLLECTOR GATHERS ${collect.coins.length} COIN${collect.coins.length > 1 ? "S" : ""}${extra} · ${fmt(collect.pay)}`);
+      sfx("coin");
+      rain(12);
+      await wait(800);
+    }
+
+    if (scatPos.length >= 3) {
+      highlight(scatPos);
+      scatPos.forEach(([c, r]) => {
+        const sym = document.querySelectorAll(".reel")[c].querySelectorAll(".sym")[r];
+        sym.classList.add("scatter-pulse");
+      });
+      setMessage(`${scatPos.length} COLONELS · SCATTER PAYS ${fmt(scatPay)}`);
+      await wait(900);
+    }
+
+    if (lineWins.length) {
+      const allPos = [];
+      el("winLines").innerHTML = "";
+      for (const w of lineWins) {
+        allPos.push(...w.positions);
+        const color = LINE_COLORS[w.line % LINE_COLORS.length];
+        const pts = w.positions.map(([c, r]) => cellCenter(c, r));
+        const d = pts.map((p, i) => `${i ? "L" : "M"}${p.x},${p.y}`).join(" ");
+        const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        path.setAttribute("d", d);
+        path.setAttribute("stroke", color);
+        el("winLines").appendChild(path);
+      }
+      highlight(allPos);
+      const linePay = lineWins.reduce((s, w) => s + w.pay, 0);
+      setMessage(
+        lineWins.length === 1
+          ? `LINE ${lineWins[0].line + 1} · ${lineWins[0].count}× ${SYMBOLS[lineWins[0].symbol].name.toUpperCase()} · ${fmt(linePay)}`
+          : `${lineWins.length} LINES · ${fmt(linePay)}`
+      );
+    }
+    return total;
+  }
+
+  function spinStrip(col, result, duration) {
+    return new Promise((resolve) => {
+      const n = Math.max(14, Math.round(duration / 26));
+      const pad = Array.from({ length: n }, () => weightedId(col));
+      const current = state.grid[col].slice();
+      const strip = setStrip(col, current, pad, result);
+      const stride = cellH();
+      const target = (current.length + pad.length) * stride;
+      requestAnimationFrame(() => {
+        strip.style.transition = `transform ${duration}ms cubic-bezier(0.08, 0.72, 0.18, 1)`;
+        strip.style.transform = `translateY(${-target}px)`;
+      });
+      setTimeout(() => {
+        strip.style.transition = "none";
+        strip.innerHTML = "";
+        result.forEach((id, r) => {
+          strip.appendChild(makeSym(id, state.nextCoins?.[col]?.[r], id === "coin"));
+        });
+        strip.style.transform = "translateY(0)";
+        sfx("stop");
+        resolve();
+      }, duration + 20);
+    });
+  }
+
+  async function spinReels(grid) {
+    clearWins();
+    const reels = document.querySelectorAll(".reel");
+    let scatters = 0;
+    const jobs = [];
+    for (let c = 0; c < COLS; c++) {
+      const anticipate = scatters >= 2;
+      if (anticipate) reels[c].classList.add("anticipate");
+      const dur = 1200 + c * 240 + (anticipate ? 1100 : 0);
+      jobs.push(spinStrip(c, grid[c], dur).then(() => {
+        reels[c].classList.remove("anticipate");
+      }));
+      scatters += grid[c].filter((id) => id === "scatter").length;
+    }
+    await Promise.all(jobs);
+    state.grid = grid;
+  }
+
+  function pickCoin() {
+    const r = Math.random();
+    if (r < 0.09) {
+      const jr = Math.random();
+      if (jr < 0.72) return { kind: "mini", label: "MINI", mult: JP.mini };
+      if (jr < 0.95) return { kind: "minor", label: "MINOR", mult: JP.minor };
+      return { kind: "major", label: "MAJOR", mult: JP.major };
+    }
+    const table = [
+      [0.22, 0.5], [0.18, 1], [0.14, 1.5], [0.12, 2], [0.1, 3],
+      [0.08, 5], [0.06, 8], [0.05, 10], [0.03, 15], [0.015, 25], [0.005, 50],
+    ];
+    let x = Math.random();
+    for (const [p, m] of table) {
+      if (x < p) return { kind: "cash", label: `${m}×`, mult: m };
+      x -= p;
+    }
+    return { kind: "cash", label: "1×", mult: 1 };
+  }
+
+  function renderBonusCell(cell, coin, drop) {
+    cell.className = "bcell";
+    cell.innerHTML = "";
+    if (!coin) {
+      cell.classList.add("empty");
+      return;
+    }
+    cell.classList.add("coin");
+    if (coin.kind !== "cash") cell.classList.add("jackpot", coin.kind);
+    const img = document.createElement("img");
+    img.src = "assets/bonus-coin.png";
+    img.alt = "coin";
+    const val = document.createElement("div");
+    val.className = "coin-val";
+    val.textContent = coin.kind === "cash" ? fmt(coin.mult * bet()) : coin.label;
+    cell.appendChild(img);
+    cell.appendChild(val);
+    if (drop) sfx("coin");
+  }
+
+  function setLamps(n) {
+    const box = el("lamps");
+    box.innerHTML = "";
+    for (let i = 0; i < 3; i++) {
+      const l = document.createElement("div");
+      l.className = "lamp" + (i < n ? " on" : "");
+      box.appendChild(l);
+    }
+  }
+
+  async function showBigPapaIntro(n) {
+    const box = el("bonusIntro");
+    el("introSub").textContent = `${n} COLONELS`;
+    box.classList.remove("run");
+    box.classList.remove("hidden");
+    sfx("bonus");
+    await wait(700);
+    void box.offsetHeight;
+    box.classList.add("run");
+    rain(28);
+    await wait(3400);
+    box.classList.add("hidden");
+    box.classList.remove("run");
+    await wait(900);
+  }
+
+  async function showBonusOutro(total) {
+    const box = el("bonusOutro");
+    el("outroAmount").textContent = fmt(0);
+    box.classList.remove("run");
+    box.classList.remove("hidden");
+    await wait(600);
+    void box.offsetHeight;
+    box.classList.add("run");
+    sfx("big");
+    rain(40);
+    await countUp(0, total, 2200, (v) => {
+      el("outroAmount").textContent = fmt(v);
+    });
+    sfx("win");
+    rain(18);
+    await wait(2000);
+    box.classList.add("hidden");
+    box.classList.remove("run");
+    await wait(900);
+  }
+
+  function renderBonusGuest(cell, kind) {
+    cell.className = "bcell guest " + kind;
+    cell.innerHTML = "";
+    const img = document.createElement("img");
+    img.src = kind === "evil" ? "assets/symbol-parathiroglou.png" : "assets/symbol-collector.png";
+    img.alt = kind;
+    const b = document.createElement("div");
+    b.className = "badge " + (kind === "evil" ? "evil" : "collect");
+    b.textContent = kind === "evil" ? "STEAL" : "COLLECT";
+    cell.appendChild(img);
+    cell.appendChild(b);
+    if (kind === "collector") {
+      cell.classList.add("collector-in");
+      const ring = document.createElement("div");
+      ring.className = "collect-ring";
+      cell.appendChild(ring);
+    }
+  }
+
+  function boardCoinPay(coins) {
+    let pay = 0;
+    for (let c = 0; c < COLS; c++) {
+      for (let r = 0; r < ROWS; r++) {
+        const coin = coins[c][r];
+        if (coin) pay += coin.mult * bet();
+      }
+    }
+    return pay;
+  }
+
+  async function showStealSplash() {
+    const box = el("stealSplash");
+    box.classList.remove("run");
+    box.classList.remove("hidden");
+    await wait(500);
+    void box.offsetHeight;
+    box.classList.add("run");
+    sfx("bonus");
+    await wait(3200);
+    box.classList.add("hidden");
+    box.classList.remove("run");
+    await wait(900);
+  }
+
+  async function leaveBonus(board) {
+    el("reels").classList.remove("dim");
+    board.classList.add("hidden");
+    el("respinHud").classList.add("hidden");
+    await wait(900);
+    paintGrid(state.grid);
+    clearWins();
+    state.bonus = false;
+  }
+
+  async function coinDropBonus(scatPos) {
+    state.bonus = true;
+
+    const board = el("bonusBoard");
+    board.innerHTML = "";
+    board.classList.remove("hidden");
+    el("respinHud").classList.remove("hidden");
+
+    const coins = Array.from({ length: COLS }, () => Array(ROWS).fill(null));
+    const cells = [];
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const cell = document.createElement("div");
+        cell.className = "bcell empty";
+        board.appendChild(cell);
+        if (!cells[c]) cells[c] = [];
+        cells[c][r] = cell;
+      }
+    }
+
+    const intro = showBigPapaIntro(scatPos.length);
+    await wait(600);
+    el("reels").classList.add("dim");
+    await intro;
+
+    for (let i = 0; i < scatPos.length; i++) {
+      const [c, r] = scatPos[i];
+      coins[c][r] = pickCoin();
+      renderBonusCell(cells[c][r], coins[c][r], true);
+      await wait(280);
+    }
+
+    let respins = 3;
+    setLamps(respins);
+    setMessage("COIN DROP · NEW COINS RESET RESPINS TO 3");
+
+    const LAND = 0.11;
+    const COLLECT_P = 0.012;
+    const EVIL_P = 0.0035;
+    let cancelled = false;
+    let stealArmed = state.forceSteal;
+    state.forceSteal = false;
+
+    while (respins > 0 && !cancelled) {
+      const empty = [];
+      for (let c = 0; c < COLS; c++)
+        for (let r = 0; r < ROWS; r++)
+          if (!coins[c][r]) empty.push([c, r]);
+      if (!empty.length) break;
+
+      empty.forEach(([c, r]) => {
+        const cell = cells[c][r];
+        cell.className = "bcell spinning";
+        cell.innerHTML = '<div class="spin-face"></div>';
+      });
+      sfx("spin");
+      await wait(1100);
+
+      let landed = 0;
+      const collectors = [];
+      let evilSpot = null;
+      let forcedEvil = null;
+      if (stealArmed && empty.length) {
+        forcedEvil = pick(empty);
+        stealArmed = false;
+      }
+      for (const [c, r] of empty) {
+        if (forcedEvil && forcedEvil[0] === c && forcedEvil[1] === r) {
+          evilSpot = [c, r];
+          renderBonusGuest(cells[c][r], "evil");
+          continue;
+        }
+        const roll = Math.random();
+        if (roll < EVIL_P) {
+          evilSpot = [c, r];
+          renderBonusGuest(cells[c][r], "evil");
+        } else if (roll < EVIL_P + COLLECT_P) {
+          collectors.push([c, r]);
+          renderBonusGuest(cells[c][r], "collector");
+        } else if (roll < EVIL_P + COLLECT_P + LAND) {
+          coins[c][r] = pickCoin();
+          renderBonusCell(cells[c][r], coins[c][r], true);
+          landed++;
+          await wait(180);
+        } else {
+          renderBonusCell(cells[c][r], null, false);
+        }
+      }
+
+      if (evilSpot) {
+        cancelled = true;
+        setMessage("PARATHYROGLOU HAS STOLEN YOUR COINS!");
+        await wait(800);
+        await showStealSplash();
+        break;
+      }
+
+      if (collectors.length) {
+        setMessage("COLLECTOR!");
+        sfx("win");
+        await wait(850);
+        collectors.forEach(([c, r]) => {
+          cells[c][r].classList.add("collecting");
+          const flash = document.createElement("div");
+          flash.className = "collect-flash";
+          cells[c][r].appendChild(flash);
+        });
+        document.querySelectorAll(".bcell.coin").forEach((n) => n.classList.add("sucked"));
+        const grab = boardCoinPay(coins) * collectors.length;
+        if (grab > 0) {
+          state.win += grab;
+          state.credit += grab;
+          updateMeters();
+          el("win").textContent = fmt(state.win);
+          setMessage(`COLLECTOR GRABS ${fmt(grab)}`);
+          sfx("coin");
+        } else {
+          setMessage("COLLECTOR — NO COINS TO GRAB");
+        }
+        await wait(1200);
+        document.querySelectorAll(".bcell.coin.sucked").forEach((n) => n.classList.remove("sucked"));
+        collectors.forEach(([c, r]) => renderBonusCell(cells[c][r], null, false));
+      }
+
+      if (landed > 0) {
+        respins = 3;
+        setMessage(`${landed} NEW COIN${landed > 1 ? "S" : ""} · RESPINS RESET`);
+      } else {
+        respins--;
+        setMessage(respins ? `${respins} RESPIN${respins === 1 ? "" : "S"} LEFT` : "COLLECTING COINS…");
+      }
+      setLamps(respins);
+      await wait(700);
+    }
+
+    if (cancelled) {
+      setMessage("PARATHYROGLOU HAS STOLEN YOUR COINS!");
+      await leaveBonus(board);
+      return;
+    }
+
+    let filled = 0;
+    let total = 0;
+    const collected = [];
+    for (let c = 0; c < COLS; c++) {
+      for (let r = 0; r < ROWS; r++) {
+        const coin = coins[c][r];
+        if (!coin) continue;
+        filled++;
+        collected.push({ c, r, coin });
+      }
+    }
+
+    const gotGrand = filled === 15;
+    if (gotGrand) {
+      document.querySelectorAll(".bcell.coin").forEach((n) => n.classList.add("grand-glow"));
+      await showSplash("GRAND JACKPOT", bet() * JP.grand);
+      total += bet() * JP.grand;
+    }
+
+    for (const item of collected) {
+      cells[item.c][item.r].classList.add("grand-glow");
+      const add = item.coin.mult * bet();
+      total += add;
+      sfx("coin");
+      setMessage(`${item.coin.kind === "cash" ? "COIN" : item.coin.label} · ${fmt(add)}`);
+      await wait(280);
+    }
+
+    state.win += total;
+    state.credit += total;
+    await countUp(state.win - total, state.win, 600, (v) => {
+      el("win").textContent = fmt(v);
+    });
+    updateMeters();
+    setMessage(`BIG PAPA BONUS PAID ${fmt(total)}`);
+    await showBonusOutro(total);
+    await leaveBonus(board);
+  }
+
+  function busy(on) {
+    state.spinning = on;
+    el("btnSpin").disabled = on;
+    el("btnSpin").classList.toggle("busy", on);
+    el("betUp").disabled = on;
+    el("betDown").disabled = on;
+  }
+
+  async function doSpin() {
+    if (state.spinning || state.bonus) return;
+    if (state.credit < bet()) {
+      setMessage("NOT ENOUGH CREDIT — LOWER THE BET");
+      return;
+    }
+    busy(true);
+    state.credit -= bet();
+    state.win = 0;
+    updateMeters();
+    setMessage("GOOD LUCK");
+    sfx("spin");
+
+    const grid = generateGrid(state.forceBonus);
+    state.forceBonus = false;
+    state.nextCoins = fillCoins(grid);
+    await spinReels(grid);
+    state.coinGrid = state.nextCoins;
+
+    const lines = evalLines(grid);
+    const scatPos = scatterCount(grid);
+    const scatPay = scatterPay(scatPos.length);
+    const collect = evalCollect(grid, state.coinGrid);
+    await presentWins(lines, scatPay, scatPos, collect);
+
+    if (scatPos.length >= 3) await coinDropBonus(scatPos);
+
+    if (state.win <= 0) updateMeters();
+    busy(false);
+
+    if (state.autoLeft > 0) {
+      state.autoLeft--;
+      el("btnAuto").textContent = state.autoLeft ? `AUTO ${state.autoLeft}` : "AUTO";
+      el("btnAuto").classList.toggle("active", state.autoLeft > 0);
+      if (state.autoLeft > 0) {
+        await wait(350);
+        doSpin();
+      }
+    }
+  }
+
+  function changeBet(dir) {
+    if (state.spinning) return;
+    state.betIndex = Math.max(0, Math.min(BETS.length - 1, state.betIndex + dir));
+    updateMeters();
+    sfx("tick");
+  }
+
+  function buildPaytable() {
+    const specials = el("paySpecials");
+    const grid = el("payGrid");
+    specials.innerHTML = "";
+    grid.innerHTML = "";
+
+    const special = [SYMBOLS.scatter, SYMBOLS.wild, SYMBOLS.collector, SYMBOLS.coin];
+    special.forEach((s) => {
+      const card = document.createElement("div");
+      card.className = "pay-card";
+      const copy = {
+        scatter: "3+ anywhere trigger Coin Drop. Scatter also pays 2× / 10× / 50× total bet for 3 / 4 / 5.",
+        wild: "Substitutes for every symbol except Colonel, Collector, and Coins. Does not land on reel 1.",
+        collect: "Collects every coin on the reels. Extra Collectors multiply the total.",
+        coin: "Cash prizes and jackpot stars. Pays only when a Collector lands on the same spin.",
+      };
+      card.innerHTML = `
+        <img src="${s.img}" alt="${s.name}" />
+        <div>
+          <h4>${s.name.toUpperCase()} · ${s.kind === "collect" ? "COLLECT" : s.kind.toUpperCase()}</h4>
+          <p>${copy[s.kind]}</p>
+        </div>`;
+      specials.appendChild(card);
+    });
+
+    Object.values(SYMBOLS).forEach((s) => {
+      if (s.kind === "wild" || s.kind === "scatter" || s.kind === "collect" || s.kind === "coin") return;
+      const card = document.createElement("div");
+      card.className = "pay-card";
+      const art = s.img
+        ? `<img src="${s.img}" alt="${s.name}" />`
+        : `<div class="rank-mini">${s.letter}</div>`;
+      card.innerHTML = `${art}<div><h4>${s.name.toUpperCase()}</h4>
+        <ul>
+          <li>5 = ${s.pays[5]}× line · ${fmt(s.pays[5] * lineBet())}</li>
+          <li>4 = ${s.pays[4]}× line · ${fmt(s.pays[4] * lineBet())}</li>
+          <li>3 = ${s.pays[3]}× line · ${fmt(s.pays[3] * lineBet())}</li>
+        </ul></div>`;
+      grid.appendChild(card);
+    });
+  }
+
+  function fit() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const phone = w <= 900;
+    document.body.classList.toggle("phone", phone);
+    const stage = el("stage");
+    if (phone) {
+      stage.style.transform = "none";
+      stage.style.width = "";
+      stage.style.height = "";
+      stage.style.margin = "";
+      stage.style.left = "";
+      stage.style.top = "";
+      return;
+    }
+    stage.style.left = "50%";
+    stage.style.top = "50%";
+    stage.style.width = "1280px";
+    stage.style.height = "800px";
+    stage.style.margin = "-400px 0 0 -640px";
+    stage.style.transform = `scale(${Math.min(w / 1280, h / 800)})`;
+  }
+
+  async function preload() {
+    const urls = [
+      "assets/bg-museum.jpg",
+      "assets/scatter-colonel.png",
+      "assets/wild-sergeant.png",
+      "assets/symbol-tank.png",
+      "assets/symbol-fighter.png",
+      "assets/symbol-medal.png",
+      "assets/symbol-helmet.png",
+      "assets/symbol-cannon.png",
+      "assets/bonus-coin.png",
+      "assets/symbol-collector.png",
+      "assets/symbol-parathiroglou.png",
+    ];
+    let done = 0;
+    await Promise.all(urls.map((src) => new Promise((res) => {
+      const img = new Image();
+      img.onload = img.onerror = () => {
+        done++;
+        el("loaderFill").style.width = `${(done / urls.length) * 100}%`;
+        res();
+      };
+      img.src = src;
+    })));
+    await wait(280);
+    el("loader").classList.add("done");
+  }
+
+  function bind() {
+    el("btnSpin").addEventListener("click", doSpin);
+    el("betUp").addEventListener("click", () => changeBet(1));
+    el("betDown").addEventListener("click", () => changeBet(-1));
+    el("btnMute").addEventListener("click", () => {
+      state.muted = !state.muted;
+      el("btnMute").classList.toggle("active", state.muted);
+      el("btnMute").textContent = state.muted ? "♫" : "♪";
+    });
+    el("btnMenu").addEventListener("click", () => {
+      buildPaytable();
+      el("overlay").classList.remove("hidden");
+    });
+    el("closePaytable").addEventListener("click", () => el("overlay").classList.add("hidden"));
+    el("overlay").addEventListener("click", (e) => {
+      if (e.target.id === "overlay") el("overlay").classList.add("hidden");
+    });
+    el("btnAuto").addEventListener("click", () => {
+      if (state.autoLeft > 0) {
+        state.autoLeft = 0;
+        el("btnAuto").textContent = "AUTO";
+        el("btnAuto").classList.remove("active");
+        return;
+      }
+      if (state.spinning) return;
+      el("autoPanel").classList.remove("hidden");
+    });
+    el("autoCancel").addEventListener("click", () => el("autoPanel").classList.add("hidden"));
+    el("autoPanel").addEventListener("click", (e) => {
+      if (e.target.id === "autoPanel") el("autoPanel").classList.add("hidden");
+    });
+    document.querySelectorAll("[data-auto]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.autoLeft = Number(btn.dataset.auto);
+        el("autoPanel").classList.add("hidden");
+        el("btnAuto").textContent = `AUTO ${state.autoLeft}`;
+        el("btnAuto").classList.add("active");
+        doSpin();
+      });
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if (e.code === "Space") {
+        e.preventDefault();
+        doSpin();
+      } else if (e.code === "ArrowUp") changeBet(1);
+      else if (e.code === "ArrowDown") changeBet(-1);
+      else if (e.key === "i" || e.key === "I") {
+        buildPaytable();
+        el("overlay").classList.toggle("hidden");
+      } else if (e.key === "m" || e.key === "M") el("btnMute").click();
+    });
+
+    let taps = 0;
+    document.querySelector(".title h1").addEventListener("click", () => {
+      taps++;
+      if (taps >= 5) {
+        state.forceBonus = true;
+        setMessage("COLONEL IS WATCHING — NEXT SPIN DROPS COINS");
+        taps = 0;
+      }
+    });
+
+    let stealTaps = 0;
+    document.querySelector(".jp-mini").addEventListener("click", () => {
+      stealTaps++;
+      if (stealTaps >= 5) {
+        state.forceBonus = true;
+        state.forceSteal = true;
+        setMessage("PARATHYROGLOU IS WAITING — NEXT SPIN");
+        stealTaps = 0;
+      }
+    });
+
+    window.addEventListener("resize", fit);
+    window.addEventListener("orientationchange", fit);
+    window.visualViewport?.addEventListener("resize", fit);
+  }
+
+  let tick = 0;
+  setInterval(() => {
+    tick = (tick + 1) % TICKER.length;
+    el("ticker").textContent = TICKER[tick];
+  }, 4200);
+
+  if (new URLSearchParams(location.search).has("bonus")) state.forceBonus = true;
+  if (new URLSearchParams(location.search).has("steal")) {
+    state.forceBonus = true;
+    state.forceSteal = true;
+  }
+
+  buildReels();
+  updateMeters();
+  bind();
+  fit();
+  preload();
+})();
