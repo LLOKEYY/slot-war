@@ -712,7 +712,7 @@
     fly.style.width = `${from.w}px`;
     fly.style.height = `${from.h}px`;
     const img = document.createElement("img");
-    img.src = "assets/bonus-coin.png";
+    img.src = "assets/fly-coin.png";
     img.alt = "";
     fly.appendChild(img);
     const srcVal = src.querySelector(".coin-val");
@@ -1187,6 +1187,7 @@
       "assets/symbol-helmet.png",
       "assets/symbol-cannon.png",
       "assets/bonus-coin.png",
+      "assets/fly-coin.png",
       "assets/symbol-collector.png",
       "assets/symbol-parathiroglou.png",
     ];
