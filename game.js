@@ -74,7 +74,7 @@
     "COINS PAY WHEN THE COLLECTOR LANDS",
     "THE SERGEANT IS WILD ON REELS 2–5",
     "FILL THE BOARD DURING COIN DROP FOR THE GRAND",
-    "WAR MUSEUM OF THESSALONIKI · DEMO",
+    "WAR MUSEUM OF THESSALONIKI",
     "20 FIXED PAYLINES · LEFT TO RIGHT",
   ];
 
@@ -1178,6 +1178,7 @@
   async function preload() {
     const urls = [
       "assets/bg-museum.jpg",
+      "assets/bg-papa.jpg",
       "assets/scatter-colonel.png",
       "assets/papa-colonel.jpg",
       "assets/wild-sergeant.png",
