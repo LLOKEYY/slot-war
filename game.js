@@ -1179,6 +1179,7 @@
     const urls = [
       "assets/bg-museum.jpg",
       "assets/scatter-colonel.png",
+      "assets/papa-colonel.jpg",
       "assets/wild-sergeant.png",
       "assets/symbol-tank.png",
       "assets/symbol-fighter.png",
