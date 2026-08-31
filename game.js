@@ -608,10 +608,10 @@
 
   function pickCoin() {
     const r = Math.random();
-    if (r < 0.09) {
+    if (r < 0.03) {
       const jr = Math.random();
-      if (jr < 0.72) return { kind: "mini", label: "MINI", mult: JP.mini };
-      if (jr < 0.95) return { kind: "minor", label: "MINOR", mult: JP.minor };
+      if (jr < 0.82) return { kind: "mini", label: "MINI", mult: JP.mini };
+      if (jr < 0.97) return { kind: "minor", label: "MINOR", mult: JP.minor };
       return { kind: "major", label: "MAJOR", mult: JP.major };
     }
     const table = [
@@ -644,6 +644,92 @@
     cell.appendChild(img);
     cell.appendChild(val);
     if (drop) sfx("coin");
+  }
+
+  function bonusDropFace(result) {
+    const d = document.createElement("div");
+    d.className = "bdrop";
+    if (result.kind === "empty") {
+      d.classList.add("empty");
+      return d;
+    }
+    if (result.kind === "coin") {
+      d.classList.add("coin");
+      if (result.coin.kind !== "cash") d.classList.add("jackpot", result.coin.kind);
+      const img = document.createElement("img");
+      img.src = "assets/bonus-coin.png";
+      img.alt = "coin";
+      const val = document.createElement("div");
+      val.className = "coin-val";
+      val.textContent = result.coin.kind === "cash" ? fmt(result.coin.mult * bet()) : result.coin.label;
+      d.appendChild(img);
+      d.appendChild(val);
+      return d;
+    }
+    d.classList.add("guest", result.kind);
+    const img = document.createElement("img");
+    img.src = result.kind === "evil" ? "assets/symbol-parathiroglou.png" : "assets/symbol-collector.png";
+    img.alt = result.kind;
+    d.appendChild(img);
+    return d;
+  }
+
+  function applyBonusResult(cell, result) {
+    if (result.kind === "coin") renderBonusCell(cell, result.coin, true);
+    else if (result.kind === "empty") renderBonusCell(cell, null, false);
+    else renderBonusGuest(cell, result.kind, false);
+  }
+
+  function spinBonusCell(cell, result, duration) {
+    return new Promise((resolve) => {
+      const h = cell.offsetHeight || parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--cell")) || 126;
+      const n = Math.max(12, Math.round(duration / 28));
+      const strip = document.createElement("div");
+      strip.className = "bstrip";
+      strip.appendChild(bonusDropFace(result));
+      for (let i = 0; i < n; i++) {
+        strip.appendChild(Math.random() < 0.78
+          ? bonusDropFace({ kind: "coin", coin: pickCoin() })
+          : bonusDropFace({ kind: "empty" }));
+      }
+      strip.appendChild(bonusDropFace({ kind: "empty" }));
+      [...strip.children].forEach((face) => { face.style.height = `${h}px`; });
+      cell.className = "bcell spinning";
+      cell.innerHTML = "";
+      cell.appendChild(strip);
+      strip.style.transition = "none";
+      strip.style.webkitTransition = "none";
+      const start = -(1 + n) * h;
+      strip.style.transform = `translate3d(0, ${start}px, 0)`;
+      strip.style.webkitTransform = `translate3d(0, ${start}px, 0)`;
+      void strip.offsetHeight;
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          const t = `transform ${duration}ms cubic-bezier(0.08, 0.72, 0.18, 1)`;
+          strip.style.transition = t;
+          strip.style.webkitTransition = t;
+          strip.style.transform = "translate3d(0, 0, 0)";
+          strip.style.webkitTransform = "translate3d(0, 0, 0)";
+        });
+      });
+      setTimeout(() => {
+        applyBonusResult(cell, result);
+        resolve();
+      }, duration + 20);
+    });
+  }
+
+  async function spinBonusSpots(spots, results, cells) {
+    sfx("spin");
+    const byCol = Array.from({ length: COLS }, () => []);
+    spots.forEach((spot, i) => byCol[spot[0]].push({ spot, result: results[i] }));
+    await Promise.all(byCol.map((items, c) => {
+      if (!items.length) return Promise.resolve();
+      const dur = 1100 + c * 220;
+      return Promise.all(items.map(({ spot, result }) =>
+        spinBonusCell(cells[spot[0]][spot[1]], result, dur)
+      )).then(() => sfx("stop"));
+    }));
   }
 
   function setLamps(n) {
@@ -781,7 +867,7 @@
     layer.innerHTML = "";
   }
 
-  function renderBonusGuest(cell, kind) {
+  function renderBonusGuest(cell, kind, slam = true) {
     cell.className = "bcell guest " + kind;
     cell.innerHTML = "";
     const img = document.createElement("img");
@@ -795,7 +881,7 @@
       cell.appendChild(b);
     }
     if (kind === "collector") {
-      cell.classList.add("collector-in");
+      if (slam) cell.classList.add("collector-in");
       const ring = document.createElement("div");
       ring.className = "collect-ring";
       cell.appendChild(ring);
@@ -864,12 +950,11 @@
     el("reels").classList.add("dim");
     await intro;
 
-    for (let i = 0; i < scatPos.length; i++) {
-      const [c, r] = scatPos[i];
+    const firstDrop = scatPos.map(([c, r]) => {
       coins[c][r] = pickCoin();
-      renderBonusCell(cells[c][r], coins[c][r], true);
-      await wait(280);
-    }
+      return { kind: "coin", coin: coins[c][r] };
+    });
+    await spinBonusSpots(scatPos, firstDrop, cells);
 
     let respins = 3;
     setLamps(respins);
@@ -892,12 +977,8 @@
       if (!empty.length) break;
 
       empty.forEach(([c, r]) => {
-        const cell = cells[c][r];
-        cell.className = "bcell spinning";
-        cell.innerHTML = '<div class="spin-face"></div>';
+        cells[c][r].className = "bcell spinning";
       });
-      sfx("spin");
-      await wait(1100);
 
       let landed = 0;
       const collectors = [];
@@ -911,33 +992,32 @@
         forcedCollector = pick(empty);
         collectArmed = false;
       }
-      for (const [c, r] of empty) {
+      const results = empty.map(([c, r]) => {
         if (forcedEvil && forcedEvil[0] === c && forcedEvil[1] === r) {
           evilSpot = [c, r];
-          renderBonusGuest(cells[c][r], "evil");
-          continue;
+          return { kind: "evil" };
         }
         if (forcedCollector && forcedCollector[0] === c && forcedCollector[1] === r) {
           collectors.push([c, r]);
-          renderBonusGuest(cells[c][r], "collector");
-          continue;
+          return { kind: "collector" };
         }
         const roll = Math.random();
         if (roll < EVIL_P) {
           evilSpot = [c, r];
-          renderBonusGuest(cells[c][r], "evil");
-        } else if (roll < EVIL_P + COLLECT_P) {
-          collectors.push([c, r]);
-          renderBonusGuest(cells[c][r], "collector");
-        } else if (roll < EVIL_P + COLLECT_P + LAND) {
-          coins[c][r] = pickCoin();
-          renderBonusCell(cells[c][r], coins[c][r], true);
-          landed++;
-          await wait(180);
-        } else {
-          renderBonusCell(cells[c][r], null, false);
+          return { kind: "evil" };
         }
-      }
+        if (roll < EVIL_P + COLLECT_P) {
+          collectors.push([c, r]);
+          return { kind: "collector" };
+        }
+        if (roll < EVIL_P + COLLECT_P + LAND) {
+          coins[c][r] = pickCoin();
+          landed++;
+          return { kind: "coin", coin: coins[c][r] };
+        }
+        return { kind: "empty" };
+      });
+      await spinBonusSpots(empty, results, cells);
 
       if (evilSpot) {
         cancelled = true;
@@ -1175,6 +1255,7 @@
     const urls = [
       "assets/bg-museum.jpg",
       "assets/bg-papa.jpg",
+      "assets/bg-papa-mobile.jpg",
       "assets/scatter-colonel.png",
       "assets/papa-colonel.jpg",
       "assets/wild-sergeant.png",
