@@ -246,12 +246,6 @@
       img.src = s.img;
       img.alt = s.name;
       d.appendChild(img);
-      if (s.kind === "wild" || s.kind === "scatter" || s.kind === "collect") {
-        const b = document.createElement("div");
-        b.className = `badge ${s.kind}`;
-        b.textContent = s.kind === "collect" ? "COLLECT" : s.kind.toUpperCase();
-        d.appendChild(b);
-      }
     }
     return d;
   }
@@ -793,11 +787,13 @@
     const img = document.createElement("img");
     img.src = kind === "evil" ? "assets/symbol-parathiroglou.png" : "assets/symbol-collector.png";
     img.alt = kind;
-    const b = document.createElement("div");
-    b.className = "badge " + (kind === "evil" ? "evil" : "collect");
-    b.textContent = kind === "evil" ? "STEAL" : "COLLECT";
     cell.appendChild(img);
-    cell.appendChild(b);
+    if (kind === "evil") {
+      const b = document.createElement("div");
+      b.className = "badge evil";
+      b.textContent = "STEAL";
+      cell.appendChild(b);
+    }
     if (kind === "collector") {
       cell.classList.add("collector-in");
       const ring = document.createElement("div");
