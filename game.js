@@ -907,6 +907,7 @@
     void box.offsetHeight;
     box.classList.add("run");
     sfx("bonus");
+    rain(40);
     await wait(3200);
     box.classList.add("hidden");
     box.classList.remove("run");
@@ -1268,6 +1269,7 @@
       "assets/fly-coin.png",
       "assets/symbol-collector.png",
       "assets/symbol-parathiroglou.png",
+      "assets/parathiroglou-steal.jpg",
     ];
     let done = 0;
     await Promise.all(urls.map((src) => new Promise((res) => {
