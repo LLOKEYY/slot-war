@@ -214,12 +214,20 @@ button {
   overflow: hidden;
   background: linear-gradient(180deg, #1c1a12, #0e0f0b 20%, #0e0f0b 80%, #1c1a12);
   outline: 1px solid rgba(196, 160, 90, 0.25);
+  -webkit-transform: translateZ(0);
+  transform: translateZ(0);
 }
 .reel.anticipate {
   box-shadow: inset 0 0 0 2px #ffe27a, 0 0 18px rgba(255, 226, 122, 0.55);
 }
 
-.strip { will-change: transform; }
+.strip {
+  will-change: transform;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  -webkit-transform: translateZ(0);
+  transform: translateZ(0);
+}
 
 .sym {
   width: var(--reel-w);
@@ -232,6 +240,7 @@ button {
   overflow: hidden;
   box-shadow: inset 0 0 0 1px rgba(212, 179, 106, 0.22);
 }
+.sym:last-child { margin-bottom: 0; }
 .sym img {
   width: 100%;
   height: 100%;

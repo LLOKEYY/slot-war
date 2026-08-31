@@ -197,8 +197,22 @@
   }
 
   function cellH() {
+    const sym = document.querySelector(".reel .sym");
+    if (sym && sym.offsetHeight) {
+      const mb = parseFloat(getComputedStyle(sym).marginBottom) || 0;
+      return sym.offsetHeight + mb;
+    }
     const styles = getComputedStyle(document.documentElement);
-    return parseFloat(styles.getPropertyValue("--cell")) + parseFloat(styles.getPropertyValue("--gap"));
+    const cell = parseFloat(styles.getPropertyValue("--cell"));
+    const gap = parseFloat(styles.getPropertyValue("--gap"));
+    const h = (Number.isFinite(cell) ? cell : 118) + (Number.isFinite(gap) ? gap : 7);
+    return h > 0 ? h : 118;
+  }
+
+  function stripY(node, y) {
+    const v = `translate3d(0, ${y}px, 0)`;
+    node.style.transform = v;
+    node.style.webkitTransform = v;
   }
 
   function makeSym(id, coin, drop) {
@@ -264,7 +278,8 @@
     document.querySelectorAll(".reel").forEach((reel, c) => {
       const strip = reel.querySelector(".strip");
       strip.style.transition = "none";
-      strip.style.transform = "translateY(0)";
+      strip.style.webkitTransition = "none";
+      stripY(strip, 0);
       strip.innerHTML = "";
       (grid[c] || []).forEach((id, r) => strip.appendChild(makeSym(id, state.coinGrid?.[c]?.[r])));
     });
@@ -274,7 +289,8 @@
     const reel = document.querySelectorAll(".reel")[col];
     const strip = reel.querySelector(".strip");
     strip.style.transition = "none";
-    strip.style.transform = "translateY(0)";
+    strip.style.webkitTransition = "none";
+    stripY(strip, 0);
     strip.innerHTML = "";
     current.forEach((id, r) => strip.appendChild(makeSym(id, state.coinGrid?.[col]?.[r])));
     pad.forEach((id) => strip.appendChild(makeSym(id)));
@@ -503,16 +519,20 @@
       const stride = cellH();
       const target = (current.length + pad.length) * stride;
       requestAnimationFrame(() => {
-        strip.style.transition = `transform ${duration}ms cubic-bezier(0.08, 0.72, 0.18, 1)`;
-        strip.style.transform = `translateY(${-target}px)`;
+        requestAnimationFrame(() => {
+          strip.style.transition = `transform ${duration}ms cubic-bezier(0.08, 0.72, 0.18, 1)`;
+          strip.style.webkitTransition = `transform ${duration}ms cubic-bezier(0.08, 0.72, 0.18, 1)`;
+          stripY(strip, -target);
+        });
       });
       setTimeout(() => {
         strip.style.transition = "none";
+        strip.style.webkitTransition = "none";
         strip.innerHTML = "";
         result.forEach((id, r) => {
           strip.appendChild(makeSym(id, state.nextCoins?.[col]?.[r], id === "coin"));
         });
-        strip.style.transform = "translateY(0)";
+        stripY(strip, 0);
         sfx("stop");
         resolve();
       }, duration + 20);
@@ -962,8 +982,18 @@
     const phone = w <= 900;
     document.body.classList.toggle("phone", phone);
     const stage = el("stage");
+    const root = document.documentElement.style;
     if (phone) {
+      const landscape = w > h;
+      const gap = 4;
+      const size = landscape
+        ? Math.max(44, Math.floor((h - 90) / 3.4))
+        : Math.max(52, Math.floor((w - 40) / 5));
+      root.setProperty("--reel-w", `${size}px`);
+      root.setProperty("--cell", `${size}px`);
+      root.setProperty("--gap", `${gap}px`);
       stage.style.transform = "none";
+      stage.style.webkitTransform = "none";
       stage.style.width = "";
       stage.style.height = "";
       stage.style.margin = "";
@@ -971,12 +1001,17 @@
       stage.style.top = "";
       return;
     }
+    root.removeProperty("--reel-w");
+    root.removeProperty("--cell");
+    root.removeProperty("--gap");
     stage.style.left = "50%";
     stage.style.top = "50%";
     stage.style.width = "1280px";
     stage.style.height = "800px";
     stage.style.margin = "-400px 0 0 -640px";
-    stage.style.transform = `scale(${Math.min(w / 1280, h / 800)})`;
+    const s = Math.min(w / 1280, h / 800);
+    stage.style.transform = `scale(${s})`;
+    stage.style.webkitTransform = `scale(${s})`;
   }
 
   async function preload() {
@@ -1098,9 +1133,9 @@
     state.forceSteal = true;
   }
 
-  buildReels();
   updateMeters();
   bind();
   fit();
+  buildReels();
   preload();
 })();
